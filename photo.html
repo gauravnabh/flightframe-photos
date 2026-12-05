@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Flight Frame photo helper</title>
+<meta name="robots" content="noindex">
+</head>
+<body>
+<p>Photo helper for a home flight-radar photo frame. Aircraft photos come from
+<a href="https://www.planespotters.net">planespotters.net</a> and are shown with the photographer's credit.</p>
+<script>
+// The frame's page loads this page in a hidden iframe and asks it, by message,
+// for a planespotters.net photo of one aircraft (Mode-S hex and registration).
+const API = 'https://api.planespotters.net/pub/photos/';
+addEventListener('message', async e => {
+  const q = e.data || {};
+  if (!q.id) return;
+  let out = {id: q.id, status: 'none'};
+  for (const path of [q.hex && 'hex/' + encodeURIComponent(q.hex), q.reg && 'reg/' + encodeURIComponent(q.reg)]) {
+    if (!path) continue;
+    try {
+      const r = await fetch(API + path);
+      if (!r.ok) { out = {id: q.id, status: 'error', msg: String(r.status)}; if (r.status === 403 || r.status === 429) break; continue; }
+      const p = ((await r.json()).photos || [])[0];
+      if (p) { out = {id: q.id, status: 'ok', src: (p.thumbnail_large || p.thumbnail).src, by: p.photographer, link: p.link}; break; }
+      out = {id: q.id, status: 'none'};
+    } catch (err) { out = {id: q.id, status: 'error', msg: err.message || String(err)}; }
+  }
+  e.source.postMessage(out, '*');
+});
+if (parent !== window) parent.postMessage({photoHelperReady: true}, '*');
+</script>
+</body>
+</html>
